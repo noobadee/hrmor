@@ -33,3 +33,9 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-root = "src"
 module-name = "app"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+    "ty>=1.5.0",
+]
