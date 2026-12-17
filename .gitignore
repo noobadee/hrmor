@@ -13,3 +13,4 @@ data/
 docs/
 scripts/
 .env
+.ruff_cache/
