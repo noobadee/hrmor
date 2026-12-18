@@ -8,6 +8,9 @@ Two readers, nothing else:
 Binary formats (.pdf/.docx/.pptx) are parsed in processor.py, not here —
 this file only loads text that is already text.
 
+The S3 helpers (resolve_bucket, get_s3_client, iter_keys, read_object_bytes)
+are public because processor.py (05) shares them.
+
 AWS credentials are never read here: boto3 resolves them from its default
 chain (environment variables, a named profile, or an IAM role).
 """
@@ -49,8 +52,14 @@ def extract_policy_category(text: str) -> str:
     return "Unknown"
 
 
-def _resolve_bucket(bucket_name: str | None) -> str:
+def resolve_bucket(bucket_name: str | None) -> str:
     """Return the explicit bucket name, else the configured default.
+
+    Args:
+        bucket_name: Explicit bucket name, or None to use S3_BUCKET_NAME.
+
+    Returns:
+        The bucket name to use.
 
     Raises:
         ValueError: If neither an argument nor S3_BUCKET_NAME is set.
@@ -66,8 +75,15 @@ def _resolve_bucket(bucket_name: str | None) -> str:
     return resolved
 
 
-def _get_client(s3_client: "S3Client | None") -> "S3Client":
-    """Return the injected client, else a new one for the configured region."""
+def get_s3_client(s3_client: "S3Client | None" = None) -> "S3Client":
+    """Return the injected client, else a new one for the configured region.
+
+    Args:
+        s3_client: Optional pre-built client (used by tests).
+
+    Returns:
+        An S3 client.
+    """
 
     if s3_client is not None:
         return s3_client
@@ -75,12 +91,21 @@ def _get_client(s3_client: "S3Client | None") -> "S3Client":
     return boto3.client("s3", region_name=config.AWS_REGION)
 
 
-def _iter_keys(
+def iter_keys(
     client: "S3Client", bucket: str, prefix: str, suffix: str
 ) -> Iterator[str]:
     """Yield every object key under a prefix that ends with the suffix.
 
     Uses a paginator because S3 returns at most 1000 keys per request.
+
+    Args:
+        client: S3 client.
+        bucket: Bucket name.
+        prefix: Key prefix to list.
+        suffix: Required key suffix; an empty string matches every key.
+
+    Yields:
+        Matching object keys.
     """
 
     paginator = client.get_paginator("list_objects_v2")
@@ -92,11 +117,18 @@ def _iter_keys(
                 yield key
 
 
-def _read_text(client: "S3Client", bucket: str, key: str) -> str:
-    """Download one object and decode it as UTF-8.
+def read_object_bytes(client: "S3Client", bucket: str, key: str) -> bytes:
+    """Download one object and return its raw bytes.
+
+    Args:
+        client: S3 client.
+        bucket: Bucket name.
+        key: Object key.
+
+    Returns:
+        The object body.
 
     Raises:
-        ValueError: If the object is not valid UTF-8.
         botocore.exceptions.ClientError: On any S3 failure (access denied,
             missing bucket or key, ...).
     """
@@ -105,9 +137,20 @@ def _read_text(client: "S3Client", bucket: str, key: str) -> str:
     body = response["Body"]
 
     try:
-        raw = body.read()
+        return body.read()
     finally:
         body.close()
+
+
+def _read_text(client: "S3Client", bucket: str, key: str) -> str:
+    """Download one object and decode it as UTF-8.
+
+    Raises:
+        ValueError: If the object is not valid UTF-8.
+        botocore.exceptions.ClientError: On any S3 failure.
+    """
+
+    raw = read_object_bytes(client, bucket, key)
 
     try:
         return raw.decode("utf-8")
@@ -127,7 +170,6 @@ def _parse_processed_record(text: str, bucket: str, key: str) -> Document:
 
     try:
         record = json.loads(text)
-
         return Document(
             page_content=record["text"],
             metadata={
@@ -165,12 +207,12 @@ def load_documents_from_s3(
         botocore.exceptions.ClientError: On any S3 failure.
     """
 
-    bucket = _resolve_bucket(bucket_name)
-    client = _get_client(s3_client)
+    bucket = resolve_bucket(bucket_name)
+    client = get_s3_client(s3_client)
 
     documents: list[Document] = []
 
-    for key in _iter_keys(client, bucket, prefix, ".txt"):
+    for key in iter_keys(client, bucket, prefix, ".txt"):
         text = _read_text(client, bucket, key)
         documents.append(
             Document(
@@ -216,13 +258,13 @@ def load_processed_documents_from_s3(
         botocore.exceptions.ClientError: On any S3 failure.
     """
 
-    bucket = _resolve_bucket(bucket_name)
-    client = _get_client(s3_client)
+    bucket = resolve_bucket(bucket_name)
+    client = get_s3_client(s3_client)
 
     documents: list[Document] = []
 
     for prefix in prefixes:
-        for key in _iter_keys(client, bucket, prefix, ".json"):
+        for key in iter_keys(client, bucket, prefix, ".json"):
             text = _read_text(client, bucket, key)
             documents.append(_parse_processed_record(text, bucket, key))
 
