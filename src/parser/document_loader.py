@@ -1,34 +1,48 @@
-"""04 · document_loader — read documents out of Cloud Storage.
+"""04 · document_loader — read documents out of Amazon S3.
 
 Two readers, nothing else:
-  load_documents_from_gcs()            — the raw .txt HR policies (raw zone)
-  load_processed_documents_from_gcs()  — the parsed JSON records (processed
-                                         zone), written by processor.py (05)
+  load_documents_from_s3()            — the raw .txt HR policies (raw zone)
+  load_processed_documents_from_s3()  — the parsed JSON records (processed
+                                        zone), written by processor.py (05)
 
 Binary formats (.pdf/.docx/.pptx) are parsed in processor.py, not here —
 this file only loads text that is already text.
+
+AWS credentials are never read here: boto3 resolves them from its default
+chain (environment variables, a named profile, or an IAM role).
 """
 
 import json
+import logging
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
-from google.cloud import storage
+import boto3
 from langchain_core.documents import Document
 
 from app import config
 
+if TYPE_CHECKING:
+    from mypy_boto3_s3.client import S3Client
+
+logger = logging.getLogger(__name__)
+
 
 def extract_policy_category(text: str) -> str:
-    """Every policy file starts with a 'Policy Category: X' line (HR docs)
-    or a 'Category: X' line (noise docs) — pull whichever is present out.
-    Shared with processor.py (05)."""
+    """Extract the category from a policy document's header lines.
 
+    Every policy file starts with a 'Policy Category: X' line (HR docs) or
+    a 'Category: X' line (noise docs). Shared with processor.py (05).
+
+    Args:
+        text: Full document text.
+
+    Returns:
+        The category value from the first five lines, or "Unknown" if no
+        category line is present.
+    """
     for line in text.splitlines()[:5]:
-        stripped = line.strip().lower()
-
-        if stripped.startswith("policy category:"):
-            return line.split(":", 1)[1].strip()
-
-        if stripped.startswith("category:"):
+        if line.strip().lower().startswith(("policy category:", "category:")):
             return line.split(":", 1)[1].strip()
 
     return "Unknown"
