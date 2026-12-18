@@ -12,7 +12,7 @@ load_dotenv()
 ## GCP
 
 PROJECT_ID = os.getenv("PROJECT_ID")
-LOCATION = os.getenv("LOCATION")  # Vertex AI region — used by hr_assistant/llm.py
+LOCATION = os.getenv("LOCATION")  # Vertex AI region, used by hr_assistant/llm.py
 # REGION (Cloud Run deploy region) is a gcloud/commands.md concern only; no
 # Python here reads it, so it is deliberately not mirrored into config.
 
@@ -40,7 +40,7 @@ AWS_REGION = os.getenv("AWS_REGION")
 RAW_HR_PREFIX = "raw/hr-policies/"
 RAW_NOISE_PREFIX = "raw/other-data/"  # non-HR noise: Finance/Sales/Operations/Business
 
-# Processed zone — one JSON record per raw file (parsed plain text +
+# Processed zone: one JSON record per raw file (parsed plain text +
 # metadata), written by hr_assistant/processor.py. The ingestion pipeline
 # (hr_assistant/ingestion.py) reads ONLY from here, so PDFs/DOCX/PPTX are
 # parsed once, not on every rebuild.
@@ -172,14 +172,20 @@ SEMANTIC_CACHE_THRESHOLD = 0.93  # cosine similarity above this = cache hit
 SEMANTIC_CACHE_MAX_ENTRIES = int(os.getenv("SEMANTIC_CACHE_MAX_ENTRIES", "500"))
 SEMANTIC_CACHE_TTL_SECONDS = int(os.getenv("SEMANTIC_CACHE_TTL_SECONDS", "3600"))
 
-## LANGSMITH — tracing (the app) + datasets/experiments (evaluate.py)
-# Env-var based: langchain/langgraph auto-trace when these are set. The
-# @traceable-decorated guardrail/cache functions pick them up the same way.
+## LANGSMITH: tracing (the app) + datasets/experiments (evaluate.py)
+# Env-var based: langchain/langgraph auto-trace when these are set. Agent
+# addressing replaces the deprecated LANGSMITH_PROJECT; the two must never
+# be set together. LANGSMITH_AGENT_ID is the agent's identifier (not its
+# display name). Requires langsmith>=0.14.4.
 
 LANGSMITH_TRACING = os.getenv("LANGSMITH_TRACING", "false")
 LANGSMITH_ENDPOINT = os.getenv("LANGSMITH_ENDPOINT", "https://api.smith.langchain.com")
 LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY")
-LANGSMITH_PROJECT = os.getenv("LANGSMITH_PROJECT", "hr-policy-assistant")
+LANGSMITH_AGENT_ID = os.getenv("LANGSMITH_AGENT_ID")
+LANGSMITH_AGENT_ENVIRONMENT = os.getenv("LANGSMITH_AGENT_ENVIRONMENT")
+VALID_LANGSMITH_ENVIRONMENTS = frozenset(
+    {"local", "development", "staging", "production"}
+)
 
 ## JUDGE LLM — Groq, read by hr_assistant/evaluation.py.
 # A different model family from the app's Gemini, so the eval isn't the
