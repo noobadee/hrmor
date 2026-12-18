@@ -17,7 +17,7 @@ from pptx import Presentation
 from pypdf import PdfReader
 
 from app import config
-from document_loader import extract_policy_category
+from parser.document_loader import extract_policy_category
 
 logger = logging.getLogger(__name__)
 
