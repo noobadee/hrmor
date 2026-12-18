@@ -26,11 +26,19 @@ QDRANT_API_KEY = os.getenv("QDRANT_API_KEY")
 
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 
-# Raw zone — original files, untouched, in whatever format they arrived.
-# The clean HR path reads only GCS_PREFIX; the reliability path also reads
-# NOISE_GCS_PREFIX.
-GCS_PREFIX = "raw/hr-policies/"
-NOISE_GCS_PREFIX = "raw/other-data/"  # non-HR noise: Finance/Sales/Operations/Business
+## AWS S3
+
+# Credentials are deliberately NOT mirrored here: boto3 resolves them from
+# its default chain (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY in .env, or
+# a named profile, or an IAM role when deployed).
+S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
+AWS_REGION = os.getenv("AWS_REGION")
+
+# Raw zone: original files, untouched, in whatever format they arrived.
+# The clean HR path reads only RAW_HR_PREFIX; the reliability path also
+# reads RAW_NOISE_PREFIX.
+RAW_HR_PREFIX = "raw/hr-policies/"
+RAW_NOISE_PREFIX = "raw/other-data/"  # non-HR noise: Finance/Sales/Operations/Business
 
 # Processed zone — one JSON record per raw file (parsed plain text +
 # metadata), written by hr_assistant/processor.py. The ingestion pipeline
