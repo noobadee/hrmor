@@ -202,19 +202,46 @@ JUDGE_MODEL_NAME = os.getenv("JUDGE_MODEL_NAME", "openai/gpt-oss-120b")
 
 
 def check_api_keys() -> None:
-    """Stop early with a clear message if a required key/config is missing."""
+    """Stop early with a clear message if a required key/config is missing.
 
-    missing = [
-        name
-        for name, value in [
-            ("PROJECT_ID", PROJECT_ID),
-            ("JINA_API_KEY", JINA_API_KEY),
-            ("QDRANT_URL", QDRANT_URL),
-            ("QDRANT_API_KEY", QDRANT_API_KEY),
-            ("GCS_BUCKET_NAME", GCS_BUCKET_NAME),
-        ]
-        if not value
+    Raises:
+        ValueError: If a required .env value is missing, or if LangSmith
+            tracing is enabled with incomplete or invalid agent addressing.
+    """
+
+    required = [
+        ("PROJECT_ID", PROJECT_ID),
+        ("JINA_API_KEY", JINA_API_KEY),
+        ("QDRANT_URL", QDRANT_URL),
+        ("QDRANT_API_KEY", QDRANT_API_KEY),
+        ("S3_BUCKET_NAME", S3_BUCKET_NAME),
+        ("AWS_REGION", AWS_REGION),
     ]
+
+    tracing_enabled = LANGSMITH_TRACING.strip().lower() == "true"
+
+    if tracing_enabled:
+        required += [
+            ("LANGSMITH_API_KEY", LANGSMITH_API_KEY),
+            ("LANGSMITH_AGENT_ID", LANGSMITH_AGENT_ID),
+            ("LANGSMITH_AGENT_ENVIRONMENT", LANGSMITH_AGENT_ENVIRONMENT),
+        ]
+
+    missing = [name for name, value in required if not value]
 
     if missing:
         raise ValueError(f"Missing required .env values: {', '.join(missing)}")
+
+    if (
+        tracing_enabled
+        and LANGSMITH_AGENT_ENVIRONMENT not in VALID_LANGSMITH_ENVIRONMENTS
+    ):
+        valid = ", ".join(sorted(VALID_LANGSMITH_ENVIRONMENTS))
+
+        raise ValueError(f"LANGSMITH_AGENT_ENVIRONMENT must be one of: {valid}")
+
+    if os.getenv("LANGSMITH_PROJECT") or os.getenv("LANGCHAIN_PROJECT"):
+        raise ValueError(
+            "LANGSMITH_PROJECT / LANGCHAIN_PROJECT conflicts with agent "
+            "addressing; remove it from .env"
+        )
