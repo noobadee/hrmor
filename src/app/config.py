@@ -9,22 +9,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-## GCP
+## GCP (Vertex AI LLM only; storage now lives on AWS)
 
 PROJECT_ID = os.getenv("PROJECT_ID")
 LOCATION = os.getenv("LOCATION")  # Vertex AI region, used by hr_assistant/llm.py
-# REGION (Cloud Run deploy region) is a gcloud/commands.md concern only; no
-# Python here reads it, so it is deliberately not mirrored into config.
 
 ## ENV VAR / SECRETS
 
 JINA_API_KEY = os.getenv("JINA_API_KEY")
 QDRANT_URL = os.getenv("QDRANT_URL")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY")
-
-## CLOUD STORAGE
-
-GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 
 ## AWS S3
 
