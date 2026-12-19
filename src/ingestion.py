@@ -2,12 +2,14 @@
 Orchestrates steps 04–08.
 
     local data/ files
-        -> GCS  raw/hr-policies/   +  raw/other-data/    (upload)
-        -> GCS  processed/...      (pdf/docx/pptx parsed to JSON, once — 05)
+        -> S3  raw/hr-policies/   +  raw/other-data/    (upload)
+        -> S3  processed/...      (pdf/docx/pptx parsed to JSON, once — 05)
         -> chunk (06) -> embed (07) -> Qdrant collections (08)
 
 Idempotent by default: a Qdrant collection that already has points in it is
-left alone. Pass force=True to rebuild it from scratch. `ingest.py` (21) is
+left alone. Pass force=True to rebuild it from scratch: the collection is
+dropped and recreated, which also purges chunks of edited or deleted
+policies and picks up a changed embedding dimension. `ingest.py` (21) is
 the runnable entry point; the app never ingests — it connects to what this
 built.
 """
@@ -15,17 +17,21 @@ built.
 import glob
 import logging
 import os
-
-from google.cloud import storage
+from typing import TYPE_CHECKING
 
 from app import config
 from parser.document_loader import (
-    load_documents_from_gcs,
-    load_processed_documents_from_gcs,
+    get_s3_client,
+    load_documents_from_s3,
+    load_processed_documents_from_s3,
+    resolve_bucket,
 )
 from parser.processor import process_raw_to_json
 from splitter import split_into_chunks
 from vector_store import build_vector_store, collection_exists
+
+if TYPE_CHECKING:
+    from types_boto3_s3.client import S3Client
 
 logger = logging.getLogger(__name__)
 
@@ -33,31 +39,48 @@ _LOCAL_HR_GLOB = os.path.join("data", "*.txt")
 _LOCAL_NOISE_GLOB = os.path.join("data", "noise", "*")
 
 
-def upload_corpus_to_gcs() -> None:
-    """Push the local data/ files to the GCS raw zone. Overwrites — cheap
-    and keeps GCS in sync with the repo."""
+def upload_corpus_to_s3(s3_client: "S3Client | None" = None) -> None:
+    """Push the local data/ files to the S3 raw zone.
 
-    client = storage.Client(project=config.PROJECT_ID)
-    bucket = client.bucket(config.GCS_BUCKET_NAME)
+    Overwrites — cheap and keeps S3 in sync with the repo. Paths are
+    relative to the current directory, so run from the repo root.
+
+    Args:
+        s3_client: Optional pre-built S3 client (used by tests).
+
+    Raises:
+        ValueError: If S3_BUCKET_NAME is not set.
+        boto3.exceptions.S3UploadFailedError: If an upload fails.
+    """
+
+    bucket = resolve_bucket(None)
+    client = get_s3_client(s3_client)
 
     pairs = [
-        (_LOCAL_HR_GLOB, config.GCS_PREFIX),
-        (_LOCAL_NOISE_GLOB, config.NOISE_GCS_PREFIX),
+        (_LOCAL_HR_GLOB, config.RAW_HR_PREFIX),
+        (_LOCAL_NOISE_GLOB, config.RAW_NOISE_PREFIX),
     ]
 
     for local_glob, prefix in pairs:
-        files = [f for f in glob.glob(local_glob) if os.path.isfile(f)]
+        files = sorted(f for f in glob.glob(local_glob) if os.path.isfile(f))
+
+        if not files:
+            logger.warning(
+                "No local files match %s, nothing uploaded to s3://%s/%s "
+                "(are you running from the repo root?)",
+                local_glob,
+                bucket,
+                prefix,
+            )
 
         for path in files:
-            blob = bucket.blob(f"{prefix}{os.path.basename(path)}")
-            blob.upload_from_filename(path)
+            client.upload_file(
+                Filename=path,
+                Bucket=bucket,
+                Key=f"{prefix}{os.path.basename(path)}",
+            )
 
-        logger.info(
-            "Uploaded %d file(s) -> gs://%s/%s",
-            len(files),
-            config.GCS_BUCKET_NAME,
-            prefix,
-        )
+        logger.info("Uploaded %d file(s) -> s3://%s/%s", len(files), bucket, prefix)
 
 
 def ingest_hr_policies(force: bool = False) -> None:
