@@ -65,7 +65,14 @@ def _qdrant_client() -> QdrantClient:
 
 
 def collection_exists(collection_name: str) -> bool:
-    """True only if the collection exists AND has at least one point in it."""
+    """Check that a collection exists and holds at least one point.
+
+    Args:
+        collection_name: Name of the Qdrant collection.
+
+    Returns:
+        True only if the collection exists AND has at least one point in it.
+    """
 
     client = _qdrant_client()
 
