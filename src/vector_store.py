@@ -162,7 +162,9 @@ def _stable_chunk_id(chunk: Document) -> str:
 
 
 def build_vector_store(
-    chunks, hybrid: bool = True, collection_name: str = config.QDRANT_COLLECTION_NAME
+    chunks: list[Document],
+    hybrid: bool = True,
+    collection_name: str = config.QDRANT_COLLECTION_NAME,
 ) -> QdrantVectorStore:
     """Embed every chunk and upsert into a Qdrant Cloud collection.
 
@@ -171,26 +173,44 @@ def build_vector_store(
     can't later be opened in hybrid mode. collection_name defaults to the
     clean HR collection; ingestion also builds the mixed
     config.QDRANT_NOISY_COLLECTION_NAME.
+
+    Re-ingesting upserts by stable ID. Chunks whose text no longer exists
+    (an edited or deleted policy) are NOT removed; rebuild the collection
+    with `ingest.py --force` to purge them.
+
+    Args:
+        chunks: The chunks to embed and store.
+        hybrid: Also store sparse vectors for hybrid search.
+        collection_name: Target collection.
+
+    Returns:
+        The vector store for the collection.
+
+    Raises:
+        ValueError: If chunks is empty (an empty collection would later
+            look "missing" to load_vector_store), or QDRANT_URL or the Jina
+            API key is not set.
     """
 
-    embeddings_model = get_embeddings_model()
+    if not chunks:
+        raise ValueError(
+            f"No chunks to ingest into '{collection_name}'; check the "
+            "processed zone is populated"
+        )
 
-    kwargs = dict(
+    retrieval_mode, sparse_embedding = _retrieval_options(hybrid)
+
+    store = QdrantVectorStore.from_documents(
         documents=chunks,
-        embedding=embeddings_model,
-        ids=[_stable_chunk_id(c) for c in chunks],
-        url=config.QDRANT_URL,
+        embedding=get_embeddings_model(),
+        ids=[_stable_chunk_id(chunk) for chunk in chunks],
+        url=_qdrant_url(),
         api_key=config.QDRANT_API_KEY,
+        timeout=_QDRANT_TIMEOUT_SECONDS,
         collection_name=collection_name,
+        sparse_embedding=sparse_embedding,
+        retrieval_mode=retrieval_mode,
     )
-
-    if hybrid:
-        kwargs["sparse_embedding"] = FastEmbedSparse(model_name=_SPARSE_MODEL)
-        kwargs["retrieval_mode"] = RetrievalMode.HYBRID
-    else:
-        kwargs["retrieval_mode"] = RetrievalMode.DENSE
-
-    store = QdrantVectorStore.from_documents(**kwargs)
 
     # Qdrant's query_points API (used under hybrid/dense search alike)
     # requires a payload index to filter on a field — without this,
@@ -198,8 +218,15 @@ def build_vector_store(
     # found". Idempotent, safe to call every time.
     store.client.create_payload_index(
         collection_name=collection_name,
-        field_name="metadata.policy_category",
+        field_name=_CATEGORY_FIELD,
         field_schema=PayloadSchemaType.KEYWORD,
+    )
+
+    logger.info(
+        "Upserted %d chunks into '%s' (%s)",
+        len(chunks),
+        collection_name,
+        retrieval_mode.value,
     )
 
     return store
