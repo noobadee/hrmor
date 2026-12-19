@@ -8,9 +8,12 @@ Two entry points:
                                        embedding. pipeline / evaluation use this.
 """
 
+import logging
 import uuid
 from functools import lru_cache
 
+from langchain_core.documents import Document
+from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
 from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, PayloadSchemaType
@@ -18,8 +21,15 @@ from qdrant_client.models import FieldCondition, Filter, MatchAny, PayloadSchema
 from app import config
 from embeddings import get_embeddings_model
 
+logger = logging.getLogger(__name__)
+
 _ID_NAMESPACE = uuid.UUID("5b9c1a1e-8b1a-4f7d-9d5e-2b6a7c9d1e3f")  # fixed, arbitrary
 _SPARSE_MODEL = "Qdrant/bm25"
+_CATEGORY_FIELD = "metadata.policy_category"
+
+# The Qdrant REST client otherwise falls back to a 5 second timeout, which a
+# 64-point hybrid upsert can exceed on a slow link.
+_QDRANT_TIMEOUT_SECONDS = 30
 
 
 @lru_cache(maxsize=1)
