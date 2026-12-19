@@ -64,6 +64,22 @@ def _qdrant_client() -> QdrantClient:
     )
 
 
+def _retrieval_options(hybrid: bool) -> tuple[RetrievalMode, FastEmbedSparse | None]:
+    """Return the retrieval mode and sparse embedder for a search mode.
+
+    Args:
+        hybrid: True for dense + sparse (BM25) search, False for dense only.
+
+    Returns:
+        The retrieval mode, and the sparse embedder (None when dense-only).
+    """
+
+    if hybrid:
+        return RetrievalMode.HYBRID, FastEmbedSparse(model_name=_SPARSE_MODEL)
+
+    return RetrievalMode.DENSE, None
+
+
 def collection_exists(collection_name: str) -> bool:
     """Check that a collection exists and holds at least one point.
 
@@ -88,8 +104,19 @@ def load_vector_store(
 ) -> QdrantVectorStore:
     """Connect to an existing Qdrant collection — no embedding, no upsert.
 
-    Raises if the collection isn't there yet; the fix is always to run the
-    ingestion pipeline once (`python ingest.py`)."""
+    Args:
+        collection_name: Collection to open.
+        hybrid: Open in hybrid (dense + sparse) mode; the collection must
+            have been built with hybrid=True.
+
+    Returns:
+        A vector store bound to the existing collection.
+
+    Raises:
+        RuntimeError: If the collection is missing or empty; the fix is
+            always to run the ingestion pipeline once (`python ingest.py`).
+        ValueError: If QDRANT_URL or the Jina API key is not set.
+    """
 
     if not collection_exists(collection_name):
         raise RuntimeError(
@@ -97,20 +124,17 @@ def load_vector_store(
             f"Run `python ingest.py` once to ingest the corpus."
         )
 
-    kwargs = dict(
+    retrieval_mode, sparse_embedding = _retrieval_options(hybrid)
+
+    return QdrantVectorStore.from_existing_collection(
         collection_name=collection_name,
         embedding=get_embeddings_model(),
-        url=config.QDRANT_URL,
+        sparse_embedding=sparse_embedding,
+        retrieval_mode=retrieval_mode,
+        url=_qdrant_url(),
         api_key=config.QDRANT_API_KEY,
+        timeout=_QDRANT_TIMEOUT_SECONDS,
     )
-
-    if hybrid:
-        kwargs["sparse_embedding"] = FastEmbedSparse(model_name=_SPARSE_MODEL)
-        kwargs["retrieval_mode"] = RetrievalMode.HYBRID
-    else:
-        kwargs["retrieval_mode"] = RetrievalMode.DENSE
-
-    return QdrantVectorStore.from_existing_collection(**kwargs)
 
 
 def _stable_chunk_id(chunk) -> str:
