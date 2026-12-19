@@ -83,22 +83,57 @@ def upload_corpus_to_s3(s3_client: "S3Client | None" = None) -> None:
         logger.info("Uploaded %d file(s) -> s3://%s/%s", len(files), bucket, prefix)
 
 
+def _should_skip(name: str, force: bool) -> bool:
+    """Decide whether a collection can be left alone.
+
+    Args:
+        name: Qdrant collection name.
+        force: True to rebuild regardless of what is there.
+
+    Returns:
+        True if the collection already has points and force is False.
+    """
+
+    if force or not collection_exists(name):
+        return False
+
+    logger.info(
+        "Collection '%s' already populated — skipping (use --force to rebuild).",
+        name,
+    )
+
+    return True
+
+
 def ingest_hr_policies(force: bool = False) -> None:
-    """The clean HR-only collection the app connects to."""
+    """Build the clean HR-only collection the app connects to.
+
+    Reads the raw .txt policies directly (the HR zone holds plain text
+    only); other file types in that prefix are not ingested here.
+
+    Args:
+        force: Drop and rebuild the collection even if it has points.
+
+    Raises:
+        RuntimeError: If the raw HR zone contains no .txt documents.
+    """
 
     name = config.QDRANT_COLLECTION_NAME
 
-    if collection_exists(name) and not force:
-        logger.info(
-            "Collection '%s' already populated — skipping (use --force to rebuild).",
-            name,
-        )
+    if _should_skip(name, force):
         return
 
-    documents = load_documents_from_gcs()
+    documents = load_documents_from_s3()
+
+    if not documents:
+        raise RuntimeError(
+            f"No .txt documents found under s3://{config.S3_BUCKET_NAME}/"
+            f"{config.RAW_HR_PREFIX} — check the upload step and the raw zone."
+        )
+
     chunks = split_into_chunks(documents)
 
-    build_vector_store(chunks, hybrid=True, collection_name=name)
+    build_vector_store(chunks, hybrid=True, collection_name=name, force_recreate=force)
 
     logger.info(
         "Ingested %d HR document(s) -> %d chunk(s) into '%s'.",
@@ -109,41 +144,48 @@ def ingest_hr_policies(force: bool = False) -> None:
 
 
 def ingest_noisy_corpus(force: bool = False) -> None:
-    """The mixed HR + noise collection used by demo_reliability.py and
-    redteam_test.py to test retrieval against real cross-domain noise.
+    """Build the mixed HR + noise collection.
 
-    Raw pdf/docx/pptx are parsed into the processed JSON zone first —
-    always on force=True, otherwise only when that zone is still empty."""
+    Used by demo_reliability.py and redteam_test.py to test retrieval
+    against real cross-domain noise. Raw pdf/docx/pptx are parsed into the
+    processed JSON zone first — always on force=True, otherwise only when
+    that zone is still empty.
+
+    Args:
+        force: Re-parse the raw zone and rebuild the collection even if it
+            already has points.
+
+    Raises:
+        RuntimeError: If no processed documents exist after parsing.
+        ProcessingError: If any raw file fails to parse (see processor.py);
+            the collection is left untouched.
+    """
 
     name = config.QDRANT_NOISY_COLLECTION_NAME
 
-    if collection_exists(name) and not force:
-        logger.info(
-            "Collection '%s' already populated — skipping (use --force to rebuild).",
-            name,
-        )
+    if _should_skip(name, force):
         return
 
     if force:
         logger.info("Parsing raw files into the processed/ zone...")
         process_raw_to_json()
 
-    documents = load_processed_documents_from_gcs()
+    documents = load_processed_documents_from_s3()
 
     if not documents:
         logger.info("Processed zone is empty — parsing raw files...")
 
         process_raw_to_json()
-        documents = load_processed_documents_from_gcs()
+        documents = load_processed_documents_from_s3()
 
     if not documents:
         raise RuntimeError(
-            "Still no processed documents after parsing — check the GCS raw zone."
+            "Still no processed documents after parsing — check the S3 raw zone."
         )
 
     chunks = split_into_chunks(documents)
 
-    build_vector_store(chunks, hybrid=True, collection_name=name)
+    build_vector_store(chunks, hybrid=True, collection_name=name, force_recreate=force)
 
     logger.info(
         "Ingested %d document(s) (HR + noise) -> %d chunk(s) into '%s'.",
@@ -156,10 +198,23 @@ def ingest_noisy_corpus(force: bool = False) -> None:
 def run_ingestion(
     force: bool = False, hr: bool = True, noisy: bool = True, upload: bool = True
 ) -> None:
+    """Run the selected ingestion steps.
+
+    Args:
+        force: Rebuild the selected collections even if populated.
+        hr: Build the clean HR collection.
+        noisy: Build the mixed HR + noise collection.
+        upload: Upload the local data/ files to the S3 raw zone first.
+
+    Raises:
+        ValueError: If a required .env value is missing.
+        RuntimeError: If a zone has no documents to ingest.
+    """
+
     config.check_api_keys()
 
     if upload:
-        upload_corpus_to_gcs()
+        upload_corpus_to_s3()
 
     if hr:
         ingest_hr_policies(force=force)
