@@ -5,11 +5,16 @@ deliberate multi-vendor choice.
 
 This is a thin client over Jina's REST API rather than the
 langchain_community wrapper, which is being sunset upstream and sends
-requests with no timeout, no retry and no status check. The request payload
-is identical, so vectors (and the existing Qdrant collections) are unchanged.
+requests with no timeout, no retry and no status check.
+
+jina-embeddings-v5 picks a task-specific adapter per request, so documents
+are embedded with one task and queries with another (see EmbeddingTasks).
+With both tasks None the payload is the plain {"input", "model"} request that
+v2 expects.
 """
 
 import logging
+from dataclasses import dataclass
 
 import requests
 from langchain_core.embeddings import Embeddings
@@ -29,6 +34,19 @@ _RETRY_STATUSES = (429, 500, 502, 503, 504)
 
 class EmbeddingError(RuntimeError):
     """Raised when the Jina embeddings API fails or returns a malformed reply."""
+
+
+@dataclass(frozen=True)
+class EmbeddingTasks:
+    """The Jina `task` sent for each kind of text; None omits the parameter.
+
+    Attributes:
+        query: Task for embed_query, e.g. "retrieval.query".
+        document: Task for embed_documents, e.g. "retrieval.passage".
+    """
+
+    query: str | None = None
+    document: str | None = None
 
 
 def _build_session(api_key: str) -> requests.Session:
@@ -74,6 +92,7 @@ class JinaEmbeddings(Embeddings):
         model_name: str,
         batch_size: int = DEFAULT_BATCH_SIZE,
         session: requests.Session | None = None,
+        tasks: EmbeddingTasks = EmbeddingTasks(),
     ) -> None:
         """Create the client.
 
@@ -82,6 +101,7 @@ class JinaEmbeddings(Embeddings):
             model_name: Jina embedding model id.
             batch_size: Maximum texts sent per request.
             session: Optional pre-built session (used by tests).
+            tasks: Jina task per text kind; the default sends no task.
 
         Raises:
             ValueError: If the key or model name is empty, or batch_size is
@@ -99,13 +119,15 @@ class JinaEmbeddings(Embeddings):
 
         self._model_name = model_name
         self._batch_size = batch_size
+        self._tasks = tasks
         self._session = session if session is not None else _build_session(api_key)
 
-    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+    def _embed_batch(self, texts: list[str], task: str | None) -> list[list[float]]:
         """Embed one batch with a single API request.
 
         Args:
             texts: The texts to embed.
+            task: Jina task to request, or None to omit the parameter.
 
         Returns:
             One vector per text, in input order.
@@ -115,10 +137,18 @@ class JinaEmbeddings(Embeddings):
                 malformed response, or a wrong number of vectors.
         """
 
+        body: dict[str, str | list[str]] = {
+            "input": texts,
+            "model": self._model_name,
+        }
+
+        if task:
+            body["task"] = task
+
         try:
             response = self._session.post(
                 JINA_EMBEDDINGS_URL,
-                json={"input": texts, "model": self._model_name},
+                json=body,
                 timeout=REQUEST_TIMEOUT,
             )
             response.raise_for_status()
@@ -162,7 +192,8 @@ class JinaEmbeddings(Embeddings):
         vectors: list[list[float]] = []
 
         for start in range(0, len(texts), self._batch_size):
-            vectors.extend(self._embed_batch(texts[start : start + self._batch_size]))
+            batch = texts[start : start + self._batch_size]
+            vectors.extend(self._embed_batch(batch, self._tasks.document))
 
         return vectors
 
@@ -179,7 +210,7 @@ class JinaEmbeddings(Embeddings):
             EmbeddingError: If the request fails.
         """
 
-        return self._embed_batch([text])[0]
+        return self._embed_batch([text], self._tasks.query)[0]
 
 
 def get_embeddings_model(
@@ -193,7 +224,8 @@ def get_embeddings_model(
         model_name: Model id; defaults to EMBEDDING_MODEL_NAME from config.
 
     Returns:
-        A ready-to-use embeddings model.
+        A ready-to-use embeddings model. Query and document tasks come from
+        EMBEDDING_QUERY_TASK and EMBEDDING_DOCUMENT_TASK (empty means none).
 
     Raises:
         ValueError: If no API key is available.
@@ -207,4 +239,8 @@ def get_embeddings_model(
     return JinaEmbeddings(
         api_key=resolved_key,
         model_name=model_name or config.EMBEDDING_MODEL_NAME,
+        tasks=EmbeddingTasks(
+            query=config.EMBEDDING_QUERY_TASK or None,
+            document=config.EMBEDDING_DOCUMENT_TASK or None,
+        ),
     )

@@ -74,11 +74,16 @@ LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-2.5-flash")
 # just can't fire.
 FALLBACK_MODEL_NAME = os.getenv("FALLBACK_MODEL_NAME", "openai/gpt-oss-20b")
 
-# jina-embeddings-v2-base-en: 768-dim, English. This is what the existing
-# Qdrant collections were built with — changing it changes the vector
-# dimension, so it also needs `python ingest.py --force` to rebuild both
-# collections. (jina-embeddings-v3 / v5 are newer.)
-EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "jina-embeddings-v2-base-en")
+# jina-embeddings-v5-text-small: 1024-dim, multilingual, 32K context. Changing
+# the model changes the vector dimension, so run `python ingest.py --force`
+# to drop and rebuild both collections.
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "jina-embeddings-v5-text-small")
+
+# v5 picks a task adapter per request: documents are embedded with
+# retrieval.passage, queries with retrieval.query. Set either to an empty
+# string for a model without adapters (e.g. v2).
+EMBEDDING_DOCUMENT_TASK = os.getenv("EMBEDDING_DOCUMENT_TASK", "retrieval.passage")
+EMBEDDING_QUERY_TASK = os.getenv("EMBEDDING_QUERY_TASK", "retrieval.query")
 
 # Multilingual reranker — a superset of English, fine here. Newer options
 # exist (jina-reranker-v3.5); switching one would shift the score

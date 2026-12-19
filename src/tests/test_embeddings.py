@@ -95,6 +95,54 @@ def test_request_sends_model_url_and_timeout_but_no_key() -> None:
     assert "test-key" not in str(call)
 
 
+def test_documents_and_queries_use_their_own_task() -> None:
+    """Documents request the document task, queries the query task."""
+    session = make_session()
+    model = embeddings.JinaEmbeddings(
+        api_key="test-key",
+        model_name="jina-test-model",
+        session=session,
+        tasks=embeddings.EmbeddingTasks(
+            query="retrieval.query", document="retrieval.passage"
+        ),
+    )
+
+    model.embed_documents(["1", "2"])
+    document_body = session.post.call_args.kwargs["json"]
+    model.embed_query("3")
+    query_body = session.post.call_args.kwargs["json"]
+
+    assert document_body["task"] == "retrieval.passage"
+    assert query_body["task"] == "retrieval.query"
+    assert query_body["model"] == "jina-test-model"
+
+
+def test_every_document_batch_carries_the_task() -> None:
+    """The task is sent on each batch, not just the first."""
+    session = make_session()
+    model = embeddings.JinaEmbeddings(
+        api_key="test-key",
+        model_name="jina-test-model",
+        batch_size=2,
+        session=session,
+        tasks=embeddings.EmbeddingTasks(document="retrieval.passage"),
+    )
+
+    model.embed_documents(["1", "2", "3"])
+
+    bodies = [call.kwargs["json"] for call in session.post.call_args_list]
+    assert [body["task"] for body in bodies] == ["retrieval.passage"] * 2
+
+
+def test_no_task_key_is_sent_when_tasks_are_none() -> None:
+    """With no tasks configured the payload has no 'task' key at all."""
+    session = make_session()
+
+    make_model(session).embed_query("1")
+
+    assert "task" not in session.post.call_args.kwargs["json"]
+
+
 def test_http_error_reports_status_code() -> None:
     """A 429 becomes an EmbeddingError naming the status."""
     response = MagicMock(status_code=429)
@@ -171,10 +219,32 @@ def test_get_embeddings_model_uses_config(monkeypatch: pytest.MonkeyPatch) -> No
     """Defaults come from config at call time."""
     monkeypatch.setattr(config, "JINA_API_KEY", "cfg-key")
     monkeypatch.setattr(config, "EMBEDDING_MODEL_NAME", "cfg-model")
+    monkeypatch.setattr(
+        config, "EMBEDDING_QUERY_TASK", "retrieval.query", raising=False
+    )
+    monkeypatch.setattr(
+        config, "EMBEDDING_DOCUMENT_TASK", "retrieval.passage", raising=False
+    )
 
     model = embeddings.get_embeddings_model()
 
     assert model._model_name == "cfg-model"
+    assert model._tasks == embeddings.EmbeddingTasks(
+        query="retrieval.query", document="retrieval.passage"
+    )
+
+
+def test_get_embeddings_model_empty_task_means_no_task(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty task setting (for models without adapters) is treated as None."""
+    monkeypatch.setattr(config, "JINA_API_KEY", "cfg-key")
+    monkeypatch.setattr(config, "EMBEDDING_QUERY_TASK", "", raising=False)
+    monkeypatch.setattr(config, "EMBEDDING_DOCUMENT_TASK", "", raising=False)
+
+    model = embeddings.get_embeddings_model()
+
+    assert model._tasks == embeddings.EmbeddingTasks(query=None, document=None)
 
 
 def test_get_embeddings_model_without_key_raises(
