@@ -236,23 +236,30 @@ def get_retriever(
     vector_store: QdrantVectorStore,
     k: int = config.TOP_K_RESULTS,
     filter_categories: set[str] | list[str] | None = None,
-):
+) -> VectorStoreRetriever:
     """Turn a vector store into a retriever.
 
-    filter_categories restricts results to an allow-list of policy
-    categories — pass a single-element set for one category, or
-    config.HR_POLICY_CATEGORIES for the hard scope guardrail in
-    hr_assistant/tools.py's guarded search tool.
+    Args:
+        vector_store: The store to search.
+        k: Number of results to return.
+        filter_categories: Restrict results to an allow-list of policy
+            categories — pass a single-element set for one category, or
+            config.HR_POLICY_CATEGORIES for the hard scope guardrail in
+            hr_assistant/tools.py's guarded search tool. None or empty
+            means no filter.
+
+    Returns:
+        A retriever configured with k and the optional category filter.
     """
 
-    search_kwargs = {"k": k}
+    search_kwargs: dict[str, int | Filter] = {"k": k}
 
     if filter_categories:
         search_kwargs["filter"] = Filter(
             must=[
                 FieldCondition(
-                    key="metadata.policy_category",
-                    match=MatchAny(any=list(filter_categories)),
+                    key=_CATEGORY_FIELD,
+                    match=MatchAny(any=sorted(filter_categories)),
                 )
             ]
         )
