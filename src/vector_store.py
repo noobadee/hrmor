@@ -137,12 +137,24 @@ def load_vector_store(
     )
 
 
-def _stable_chunk_id(chunk) -> str:
-    """Deterministic point ID from (source, chunk text) — the same chunk
-    always maps to the same Qdrant point ID. Without this,
+def _stable_chunk_id(chunk: Document) -> str:
+    """Return a deterministic point ID from (source, chunk text).
+
+    The same chunk always maps to the same Qdrant point ID. Without this,
     QdrantVectorStore.from_documents generates a fresh random ID every call,
     so re-running `ingest.py` would INSERT duplicate copies instead of
-    overwriting. With stable IDs, re-ingestion is a true upsert."""
+    overwriting. With stable IDs, re-ingestion is a true upsert.
+
+    The ID deliberately ignores every other metadata field (including the
+    storage path), so moving the raw files between buckets does not change
+    it. Changing this formula would orphan every existing point.
+
+    Args:
+        chunk: The chunk to identify.
+
+    Returns:
+        A UUID string.
+    """
 
     key = f"{chunk.metadata.get('source', '')}::{chunk.page_content}"
 
