@@ -195,6 +195,22 @@ def test_build_vector_store_upserts_with_stable_ids_and_indexes_category(
     assert result is store
 
 
+def test_build_vector_store_forwards_force_recreate(
+    mock_store_class: MagicMock,
+) -> None:
+    """force_recreate defaults to False and is passed through when set."""
+    vector_store.build_vector_store([make_chunk()], collection_name="hr")
+    default_kwargs = mock_store_class.from_documents.call_args.kwargs
+
+    vector_store.build_vector_store(
+        [make_chunk()], collection_name="hr", force_recreate=True
+    )
+    forced_kwargs = mock_store_class.from_documents.call_args.kwargs
+
+    assert default_kwargs["force_recreate"] is False
+    assert forced_kwargs["force_recreate"] is True
+
+
 def test_build_vector_store_dense_only(mock_store_class: MagicMock) -> None:
     """hybrid=False builds a dense-only collection with no sparse model."""
     vector_store.build_vector_store([make_chunk()], hybrid=False)

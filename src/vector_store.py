@@ -165,6 +165,7 @@ def build_vector_store(
     chunks: list[Document],
     hybrid: bool = True,
     collection_name: str = config.QDRANT_COLLECTION_NAME,
+    force_recreate: bool = False,
 ) -> QdrantVectorStore:
     """Embed every chunk and upsert into a Qdrant Cloud collection.
 
@@ -175,13 +176,17 @@ def build_vector_store(
     config.QDRANT_NOISY_COLLECTION_NAME.
 
     Re-ingesting upserts by stable ID. Chunks whose text no longer exists
-    (an edited or deleted policy) are NOT removed; rebuild the collection
-    with `ingest.py --force` to purge them.
+    (an edited or deleted policy) are NOT removed unless force_recreate is
+    True, which drops the collection first. That is also the only way to
+    change the embedding dimension of an existing collection. The chunks
+    are already in memory when the drop happens, but a failure during
+    embedding or upsert afterwards leaves the collection empty or partial.
 
     Args:
         chunks: The chunks to embed and store.
         hybrid: Also store sparse vectors for hybrid search.
         collection_name: Target collection.
+        force_recreate: Drop and recreate the collection before upserting.
 
     Returns:
         The vector store for the collection.
@@ -210,6 +215,7 @@ def build_vector_store(
         collection_name=collection_name,
         sparse_embedding=sparse_embedding,
         retrieval_mode=retrieval_mode,
+        force_recreate=force_recreate,
     )
 
     # Qdrant's query_points API (used under hybrid/dense search alike)
@@ -228,7 +234,6 @@ def build_vector_store(
         collection_name,
         retrieval_mode.value,
     )
-
     return store
 
 
