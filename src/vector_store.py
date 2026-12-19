@@ -32,12 +32,36 @@ _CATEGORY_FIELD = "metadata.policy_category"
 _QDRANT_TIMEOUT_SECONDS = 30
 
 
+def _qdrant_url() -> str:
+    """Return the configured Qdrant URL.
+
+    Raises:
+        ValueError: If QDRANT_URL is not set. Without this check the client
+            would silently fall back to localhost:6333.
+    """
+
+    if not config.QDRANT_URL:
+        raise ValueError("No Qdrant URL: set QDRANT_URL in .env")
+
+    return config.QDRANT_URL
+
+
 @lru_cache(maxsize=1)
 def _qdrant_client() -> QdrantClient:
-    """One client for the process — collection_exists() is called a few
-    times per startup and QdrantClient holds a connection pool."""
+    """One client for the process.
 
-    return QdrantClient(url=config.QDRANT_URL, api_key=config.QDRANT_API_KEY)
+    collection_exists() is called a few times per startup and QdrantClient
+    holds a connection pool.
+
+    Raises:
+        ValueError: If QDRANT_URL is not set.
+    """
+
+    return QdrantClient(
+        url=_qdrant_url(),
+        api_key=config.QDRANT_API_KEY,
+        timeout=_QDRANT_TIMEOUT_SECONDS,
+    )
 
 
 def collection_exists(collection_name: str) -> bool:
