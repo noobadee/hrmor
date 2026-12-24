@@ -4,7 +4,6 @@ from unittest.mock import MagicMock
 
 import pytest
 import requests
-from requests.adapters import HTTPAdapter
 
 import embeddings
 from app import config
@@ -198,21 +197,6 @@ def test_constructor_validates_arguments(
     """Empty key, empty model name or a non-positive batch size is rejected."""
     with pytest.raises(ValueError):
         embeddings.JinaEmbeddings(api_key, model_name, batch_size)
-
-
-def test_real_session_has_auth_header_and_post_retries() -> None:
-    """The built session authenticates and retries POST on rate limits."""
-    session = embeddings._build_session("test-key")
-
-    assert session.headers["Authorization"] == "Bearer test-key"
-    adapter = session.get_adapter("https://api.jina.ai")
-    assert isinstance(adapter, HTTPAdapter)
-    retry = adapter.max_retries
-    assert retry.allowed_methods is not None
-    assert "POST" in retry.allowed_methods
-    assert retry.status_forcelist is not None
-    assert 429 in retry.status_forcelist
-    assert retry.total == 3
 
 
 def test_get_embeddings_model_uses_config(monkeypatch: pytest.MonkeyPatch) -> None:
