@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "hr_reliability_agent": "./src/studio_graph.py:graph"
+  },
+  "env": ".env"
+}
