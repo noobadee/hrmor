@@ -40,6 +40,7 @@ module-name = "app"
 
 [dependency-groups]
 dev = [
+    "openevals>=0.2.6",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
     "ty>=1.5.0",
