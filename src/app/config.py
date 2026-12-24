@@ -5,9 +5,12 @@ system-prompt text lives next door in prompts.py (02).
 """
 
 import os
-from dotenv import load_dotenv
+
+from dotenv import find_dotenv, load_dotenv
 
 load_dotenv()
+# Local AWS credentials live here. Variables already set are not overridden.
+load_dotenv(find_dotenv(".env.local"))
 
 ## GCP (Vertex AI LLM only; storage now lives on AWS)
 
@@ -128,15 +131,16 @@ HR_POLICY_CATEGORIES = {
 # empirically against real queries rather than trusting it blindly.
 RELEVANCE_THRESHOLD = 0.35
 
-## RELIABILITY — input/output safety guardrail (Model Armor)
+## RELIABILITY — input/output safety guardrail (Amazon Bedrock Guardrails)
 
-GUARDRAIL_PROVIDER = os.getenv(
-    "GUARDRAIL_PROVIDER", "model_armor"
-)  # "model_armor" | "gemini_lite" | "none"
-MODEL_ARMOR_LOCATION = os.getenv(
-    "MODEL_ARMOR_LOCATION", "us"
-)  # multi-region; verify supported regions at setup time
-MODEL_ARMOR_TEMPLATE_ID = os.getenv("MODEL_ARMOR_TEMPLATE_ID", "hr-assistant-guardrail")
+# "bedrock" (default) or "none".
+GUARDRAIL_PROVIDER = os.getenv("GUARDRAIL_PROVIDER", "bedrock").strip().lower()
+SUPPORTED_GUARDRAIL_PROVIDERS = frozenset({"bedrock", "none"})
+
+# Both values are printed by src/scripts/create_guardrail.py. Pin a numbered
+# version so that editing the draft cannot change production behavior.
+BEDROCK_GUARDRAIL_ID = os.getenv("BEDROCK_GUARDRAIL_ID")
+BEDROCK_GUARDRAIL_VERSION = os.getenv("BEDROCK_GUARDRAIL_VERSION")
 
 # What to do when the guardrail PROVIDER itself errors (an API failure, not
 # a content block). Input fails closed — an unscreened prompt must never
@@ -247,3 +251,28 @@ def check_api_keys() -> None:
             "LANGSMITH_PROJECT / LANGCHAIN_PROJECT conflicts with agent "
             "addressing; remove it from .env"
         )
+
+
+def check_guardrail_config() -> None:
+    """Stop early if the safety guardrail is misconfigured.
+
+    Kept apart from check_api_keys() because ingestion needs no guardrail.
+
+    Raises:
+        ValueError: If GUARDRAIL_PROVIDER is not supported, or a value the
+            Bedrock provider needs is missing.
+    """
+    if GUARDRAIL_PROVIDER not in SUPPORTED_GUARDRAIL_PROVIDERS:
+        valid = ", ".join(sorted(SUPPORTED_GUARDRAIL_PROVIDERS))
+        raise ValueError(f"GUARDRAIL_PROVIDER must be one of: {valid}")
+    if GUARDRAIL_PROVIDER == "none":
+        return
+
+    required = [
+        ("AWS_REGION", AWS_REGION),
+        ("BEDROCK_GUARDRAIL_ID", BEDROCK_GUARDRAIL_ID),
+        ("BEDROCK_GUARDRAIL_VERSION", BEDROCK_GUARDRAIL_VERSION),
+    ]
+    missing = [name for name, value in required if not value]
+    if missing:
+        raise ValueError(f"Missing required .env values: {', '.join(missing)}")

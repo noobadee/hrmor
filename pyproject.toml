@@ -43,6 +43,6 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
     "ty>=1.5.0",
-    "types-boto3[s3]>=1.44.23",
+    "types-boto3[bedrock,bedrock-runtime,s3]>=1.44.23",
     "types-requests>=2.33.0.20261030",
 ]

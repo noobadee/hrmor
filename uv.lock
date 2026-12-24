@@ -1065,7 +1065,7 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
     { name = "ty" },
-    { name = "types-boto3", extra = ["s3"] },
+    { name = "types-boto3", extra = ["bedrock", "bedrock-runtime", "s3"] },
     { name = "types-requests" },
 ]
 
@@ -1098,7 +1098,7 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "ty", specifier = ">=1.5.0" },
-    { name = "types-boto3", extras = ["s3"], specifier = ">=1.44.23" },
+    { name = "types-boto3", extras = ["bedrock", "bedrock-runtime", "s3"], specifier = ">=1.44.23" },
     { name = "types-requests", specifier = ">=2.33.0.20261030" },
 ]
 
@@ -3857,8 +3857,32 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+bedrock = [
+    { name = "types-boto3-bedrock" },
+]
+bedrock-runtime = [
+    { name = "types-boto3-bedrock-runtime" },
+]
 s3 = [
     { name = "types-boto3-s3" },
+]
+
+[[package]]
+name = "types-boto3-bedrock"
+version = "1.44.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/e4/0f/eea083bcdae2e44547aee17acd69ea7c4d64228dfdb7ebef1a8193c17099/types_boto3_bedrock-1.44.8.tar.gz", hash = "sha256:880ac85b220e8f7c8ba73d2efe02ad1bc610c398386f5de57074bde349e503eb", size = 75015, upload-time = "2026-11-20T22:21:09.69Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8c/ff/c1935161297229da873c096f232a39e2e73aade4a29098f5b86f78ae1c27/types_boto3_bedrock-1.44.8-py3-none-any.whl", hash = "sha256:ff76d7c6dd8e4411dfc34d753f309631b7e3b61012ab470ef320cb6e31603a4b", size = 81551, upload-time = "2026-11-20T22:21:08.09Z" },
+]
+
+[[package]]
+name = "types-boto3-bedrock-runtime"
+version = "1.44.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/7f/16/11da299e3dce1c35d78c18ceead08bee16c2b118e5ca5b3c02dc55b1c16c/types_boto3_bedrock_runtime-1.44.8.tar.gz", hash = "sha256:39df4ffb837654a5746e132f34c5d4c286a25094caf01bf14975a8cb4cd9b1ea", size = 31735, upload-time = "2026-11-20T22:21:14.175Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f1/96/25000f3d07a653fcd567274e485936608627fb2b0e4f8f5f367f9294b8da/types_boto3_bedrock_runtime-1.44.8-py3-none-any.whl", hash = "sha256:55b12559d0473522974df92e4de22a8b75726f9fa5c85b9e547994b1f54a8a36", size = 38069, upload-time = "2026-11-20T22:21:13.117Z" },
 ]
 
 [[package]]
