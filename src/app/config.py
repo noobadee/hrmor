@@ -211,6 +211,7 @@ def check_api_keys() -> None:
     """
 
     required = [
+        ("PROJECT_ID", PROJECT_ID),
         ("JINA_API_KEY", JINA_API_KEY),
         ("QDRANT_URL", QDRANT_URL),
         ("QDRANT_API_KEY", QDRANT_API_KEY),
