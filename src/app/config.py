@@ -77,7 +77,9 @@ FALLBACK_MODEL_NAME = os.getenv("FALLBACK_MODEL_NAME", "openai/gpt-oss-20b")
 # jina-embeddings-v5-text-small: 1024-dim, multilingual, 32K context. Changing
 # the model changes the vector dimension, so run `python ingest.py --force`
 # to drop and rebuild both collections.
-EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "jina-embeddings-v5-text-small")
+EMBEDDING_MODEL_NAME = os.getenv(
+    "EMBEDDING_MODEL_NAME", "jina-embeddings-v5-text-small"
+)
 
 # v5 picks a task adapter per request: documents are embedded with
 # retrieval.passage, queries with retrieval.query. Set either to an empty
