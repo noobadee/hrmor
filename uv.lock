@@ -1046,6 +1046,7 @@ dependencies = [
     { name = "langchain-core" },
     { name = "langchain-google-genai" },
     { name = "langchain-litellm" },
+    { name = "langchain-openai" },
     { name = "langchain-qdrant" },
     { name = "langchain-text-splitters" },
     { name = "langgraph" },
@@ -1078,6 +1079,7 @@ requires-dist = [
     { name = "langchain-core", specifier = ">=1.9.2" },
     { name = "langchain-google-genai", specifier = ">=4.5.4" },
     { name = "langchain-litellm", specifier = ">=0.12.0" },
+    { name = "langchain-openai", specifier = ">=1.8.8" },
     { name = "langchain-qdrant", specifier = ">=1.2.0" },
     { name = "langchain-text-splitters", specifier = ">=1.2.0" },
     { name = "langgraph", specifier = ">=1.2.25" },
@@ -1522,6 +1524,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/5c/97/eaf503ff51aef60fc6aea6099283b9dd453ee3f37d89fac4a08f75017c40/langchain_litellm-0.12.0.tar.gz", hash = "sha256:fbd2066d4881addcbbd1f6bb1326f2b7f2ed59a988442810bdddd7c048d51fa9", size = 563741, upload-time = "2026-11-29T23:31:50.706Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b1/9d/5e7bd65aeaa99c7ef1e887f86f295eb2e77c14c47ad8cf11a61a92661c3e/langchain_litellm-0.12.0-py3-none-any.whl", hash = "sha256:622c15f66173f3a8354c68f347ed02bb023b0c2a5375537e5bef34780f1d7c4e", size = 59303, upload-time = "2026-11-29T23:31:49.634Z" },
+]
+
+[[package]]
+name = "langchain-openai"
+version = "1.8.8"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "langchain-core" },
+    { name = "openai" },
+    { name = "tiktoken" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9a/73/78eeb8f3d6e12e78002c6a61194b4533127eb75e728efa1b51b09a15730c/langchain_openai-1.8.8.tar.gz", hash = "sha256:718047382772547b45e240aa05300aabd4545f579559806f18fd2a8b1618c2e7", size = 2816481, upload-time = "2026-12-07T18:27:24.37Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d1/59/fdd1017e610c25b13169781245ceac0171ab6cbce98b8d03de2ce1fb77a8/langchain_openai-1.8.8-py3-none-any.whl", hash = "sha256:543a892f7a78d70221acfca7f515482ac7ba1200366fb6f7da75814d272bbf68", size = 159567, upload-time = "2026-12-07T18:27:23.037Z" },
 ]
 
 [[package]]
