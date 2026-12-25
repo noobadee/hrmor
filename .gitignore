@@ -15,3 +15,5 @@ scripts/
 .env
 .env.local
 .ruff_cache/
+.streamlit/
+.pytest_cache/

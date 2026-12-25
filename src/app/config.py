@@ -5,9 +5,12 @@ system-prompt text lives next door in prompts.py (02).
 """
 
 import os
-from dotenv import load_dotenv
+
+from dotenv import find_dotenv, load_dotenv
 
 load_dotenv()
+# Local AWS credentials live here. Variables already set are not overridden.
+load_dotenv(find_dotenv(".env.local"))
 
 ## GCP (Vertex AI LLM only; storage now lives on AWS)
 
@@ -52,32 +55,22 @@ QDRANT_NOISY_COLLECTION_NAME = os.getenv(
     "QDRANT_NOISY_COLLECTION_NAME", "hr_policies_noisy_demo"
 )
 
-## GOOGLE OAUTH — verified employees only (see app.py)
-ALLOWED_EMPLOYEE_EMAILS = {
-    e.strip() for e in os.getenv("ALLOWED_EMPLOYEE_EMAILS", "").split(",") if e.strip()
-}
-
 ## MODELS
-# All four are env-overridable so a model swap needs no code change — set
-# the variable in .env (local) or the Cloud Run service config (deployed).
 
-# gemini-2.5-flash is GA but scheduled for retirement ~2026-10-20 (verified
-# Sept 2026). Migrate to a Gemini 3.x Flash model before then — just set
-# LLM_MODEL_NAME (no code change; hr_assistant/llm.py prefixes it with
-# "vertex_ai/"). Current IDs:
-# https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions
-LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "gemini-2.5-flash")
-
-# Fallback model — served by Groq if the Vertex Gemini call errors (see
-# hr_assistant/llm.py's LiteLLM Router). llm.py prefixes this with "groq/".
-# Needs GROQ_API_KEY set; without it the primary still works, the fallback
-# just can't fire.
+# "groq" (free tier, default) or "vertex_ai" (Gemini on Vertex, needs GCP billing).
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq")
+LLM_MODEL_NAME = os.getenv("LLM_MODEL_NAME", "openai/gpt-oss-120b")
+# Groq model used if the primary errors or hits a rate limit; empty disables it.
 FALLBACK_MODEL_NAME = os.getenv("FALLBACK_MODEL_NAME", "openai/gpt-oss-20b")
+# gpt-oss only. Reasoning tokens count toward Groq's per-minute limit.
+LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "low")
 
 # jina-embeddings-v5-text-small: 1024-dim, multilingual, 32K context. Changing
 # the model changes the vector dimension, so run `python ingest.py --force`
 # to drop and rebuild both collections.
-EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "jina-embeddings-v5-text-small")
+EMBEDDING_MODEL_NAME = os.getenv(
+    "EMBEDDING_MODEL_NAME", "jina-embeddings-v5-text-small"
+)
 
 # v5 picks a task adapter per request: documents are embedded with
 # retrieval.passage, queries with retrieval.query. Set either to an empty
@@ -131,15 +124,16 @@ HR_POLICY_CATEGORIES = {
 # empirically against real queries rather than trusting it blindly.
 RELEVANCE_THRESHOLD = 0.35
 
-## RELIABILITY — input/output safety guardrail (Model Armor)
+## RELIABILITY — input/output safety guardrail (Amazon Bedrock Guardrails)
 
-GUARDRAIL_PROVIDER = os.getenv(
-    "GUARDRAIL_PROVIDER", "model_armor"
-)  # "model_armor" | "gemini_lite" | "none"
-MODEL_ARMOR_LOCATION = os.getenv(
-    "MODEL_ARMOR_LOCATION", "us"
-)  # multi-region; verify supported regions at setup time
-MODEL_ARMOR_TEMPLATE_ID = os.getenv("MODEL_ARMOR_TEMPLATE_ID", "hr-assistant-guardrail")
+# "bedrock" (default) or "none".
+GUARDRAIL_PROVIDER = os.getenv("GUARDRAIL_PROVIDER", "bedrock").strip().lower()
+SUPPORTED_GUARDRAIL_PROVIDERS = frozenset({"bedrock", "none"})
+
+# Both values are printed by src/scripts/create_guardrail.py. Pin a numbered
+# version so that editing the draft cannot change production behavior.
+BEDROCK_GUARDRAIL_ID = os.getenv("BEDROCK_GUARDRAIL_ID")
+BEDROCK_GUARDRAIL_VERSION = os.getenv("BEDROCK_GUARDRAIL_VERSION")
 
 # What to do when the guardrail PROVIDER itself errors (an API failure, not
 # a content block). Input fails closed — an unscreened prompt must never
@@ -199,14 +193,20 @@ JUDGE_MODEL_NAME = os.getenv("JUDGE_MODEL_NAME", "openai/gpt-oss-120b")
 
 # System-prompt text: hr_assistant/prompts.py (02).
 
+SUPPORTED_LLM_PROVIDERS = frozenset({"groq", "vertex_ai"})
+
 
 def check_api_keys() -> None:
     """Stop early with a clear message if a required key/config is missing.
 
     Raises:
-        ValueError: If a required .env value is missing, or if LangSmith
-            tracing is enabled with incomplete or invalid agent addressing.
+        ValueError: If a required .env value is missing, LLM_PROVIDER is not
+            supported, or LangSmith tracing is enabled with incomplete or
+            invalid agent addressing.
     """
+    if LLM_PROVIDER not in SUPPORTED_LLM_PROVIDERS:
+        valid = ", ".join(sorted(SUPPORTED_LLM_PROVIDERS))
+        raise ValueError(f"LLM_PROVIDER must be one of: {valid}")
 
     required = [
         ("JINA_API_KEY", JINA_API_KEY),
@@ -215,9 +215,12 @@ def check_api_keys() -> None:
         ("S3_BUCKET_NAME", S3_BUCKET_NAME),
         ("AWS_REGION", AWS_REGION),
     ]
+    if LLM_PROVIDER == "vertex_ai":
+        required.append(("PROJECT_ID", PROJECT_ID))
+    else:
+        required.append(("GROQ_API_KEY", GROQ_API_KEY))
 
     tracing_enabled = LANGSMITH_TRACING.strip().lower() == "true"
-
     if tracing_enabled:
         required += [
             ("LANGSMITH_API_KEY", LANGSMITH_API_KEY),
@@ -226,7 +229,6 @@ def check_api_keys() -> None:
         ]
 
     missing = [name for name, value in required if not value]
-
     if missing:
         raise ValueError(f"Missing required .env values: {', '.join(missing)}")
 
@@ -235,7 +237,6 @@ def check_api_keys() -> None:
         and LANGSMITH_AGENT_ENVIRONMENT not in VALID_LANGSMITH_ENVIRONMENTS
     ):
         valid = ", ".join(sorted(VALID_LANGSMITH_ENVIRONMENTS))
-
         raise ValueError(f"LANGSMITH_AGENT_ENVIRONMENT must be one of: {valid}")
 
     if os.getenv("LANGSMITH_PROJECT") or os.getenv("LANGCHAIN_PROJECT"):
@@ -243,3 +244,28 @@ def check_api_keys() -> None:
             "LANGSMITH_PROJECT / LANGCHAIN_PROJECT conflicts with agent "
             "addressing; remove it from .env"
         )
+
+
+def check_guardrail_config() -> None:
+    """Stop early if the safety guardrail is misconfigured.
+
+    Kept apart from check_api_keys() because ingestion needs no guardrail.
+
+    Raises:
+        ValueError: If GUARDRAIL_PROVIDER is not supported, or a value the
+            Bedrock provider needs is missing.
+    """
+    if GUARDRAIL_PROVIDER not in SUPPORTED_GUARDRAIL_PROVIDERS:
+        valid = ", ".join(sorted(SUPPORTED_GUARDRAIL_PROVIDERS))
+        raise ValueError(f"GUARDRAIL_PROVIDER must be one of: {valid}")
+    if GUARDRAIL_PROVIDER == "none":
+        return
+
+    required = [
+        ("AWS_REGION", AWS_REGION),
+        ("BEDROCK_GUARDRAIL_ID", BEDROCK_GUARDRAIL_ID),
+        ("BEDROCK_GUARDRAIL_VERSION", BEDROCK_GUARDRAIL_VERSION),
+    ]
+    missing = [name for name, value in required if not value]
+    if missing:
+        raise ValueError(f"Missing required .env values: {', '.join(missing)}")

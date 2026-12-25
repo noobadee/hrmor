@@ -1,0 +1,33 @@
+# Local run only.
+#
+#   docker compose up --build       -> the app at http://localhost:8501
+#   docker compose run --rm ingest  -> ingest the corpus into Qdrant
+#   docker compose run --rm eval    -> one LangSmith evaluation run
+#
+# Settings come from .env and .env.local (AWS keys). Login settings come from
+# .streamlit/secrets.toml, mounted read-only and never built into the image.
+
+x-common: &common
+  build: .
+  image: hrmor-app
+  env_file: [.env, .env.local]
+
+services:
+  app:
+    <<: *common
+    environment:
+      PORT: "8501"
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - ./.streamlit/secrets.toml:/app/.streamlit/secrets.toml:ro,z
+
+  ingest:
+    <<: *common
+    command: python src/ingest.py
+    profiles: [tools]
+
+  eval:
+    <<: *common
+    command: python src/eval/evaluate.py
+    profiles: [tools]

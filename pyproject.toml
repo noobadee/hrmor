@@ -1,27 +1,28 @@
 [project]
 name = "hrmor"
 version = "0.1.0"
-description = "Add your description here"
+description = "HR policy assistant with AI security"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.45.3",
     "fastembed>=0.9.1",
-    "google-cloud-storage>=3.17.3",
     "langchain>=1.5.2",
-    "langchain-community>=0.4.2",
     "langchain-core>=1.9.2",
     "langchain-google-genai>=4.5.4",
+    "langchain-litellm>=0.12.0",
+    "langchain-openai>=1.8.8",
     "langchain-qdrant>=1.2.0",
     "langchain-text-splitters>=1.2.0",
     "langgraph>=1.2.25",
+    "litellm>=1.115.0",
     "pypdf>=7.3.0",
     "python-docx>=1.2.0",
     "python-dotenv>=1.2.4",
     "python-pptx>=1.0.2",
     "qdrant-client>=1.15.1",
     "requests>=2.34.2",
-    "streamlit>=1.68.0",
+    "streamlit[auth]>=1.68.0",
 ]
 
 [project.scripts]
@@ -37,9 +38,10 @@ module-name = "app"
 
 [dependency-groups]
 dev = [
+    "openevals>=0.2.6",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
     "ty>=1.5.0",
-    "types-boto3[s3]>=1.44.23",
+    "types-boto3[bedrock,bedrock-runtime,s3]>=1.44.23",
     "types-requests>=2.33.0.20261030",
 ]

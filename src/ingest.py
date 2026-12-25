@@ -10,7 +10,7 @@ Idempotent: a Qdrant collection that already has data is left alone.
   python ingest.py --noisy-only    # only the mixed HR + noise collection
   python ingest.py --no-upload     # skip pushing local data/ to S3
 
-Run this once after filling in .env. main.py / app.py / evaluate.py assume
+Run this once after filling in .env. main.py / streamlit_app.py / evaluate.py assume
 it has already been run. Run it from the repo root: data/ is resolved
 relative to the current directory.
 """

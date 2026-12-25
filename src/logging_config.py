@@ -6,8 +6,8 @@ hit/miss, ingestion progress — through `logging` at INFO, not bare
 print(). Errors go through logger.warning / logger.exception.
 
 The CLI entry points call `configure_logging()` so those INFO lines show
-on stdout. app.py (Streamlit) calls it too; the lines then land in the
-server console / Cloud Run logs, which is where operational telemetry
+on stdout. streamlit_app.py (Streamlit) calls it too; the lines then land in the
+server console / CloudWatch logs, which is where operational telemetry
 belongs — not in the chat UI.
 
 Bare print() is still used for a script's own *output* (the demo Q&A

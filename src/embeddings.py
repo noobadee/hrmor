@@ -18,18 +18,14 @@ from dataclasses import dataclass
 
 import requests
 from langchain_core.embeddings import Embeddings
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 from app import config
+from jina_http import REQUEST_TIMEOUT, build_session
 
 logger = logging.getLogger(__name__)
 
 JINA_EMBEDDINGS_URL = "https://api.jina.ai/v1/embeddings"
 DEFAULT_BATCH_SIZE = 64
-REQUEST_TIMEOUT = (10.0, 60.0)  # (connect, read) seconds
-_RETRY_TOTAL = 3
-_RETRY_STATUSES = (429, 500, 502, 503, 504)
 
 
 class EmbeddingError(RuntimeError):
@@ -47,40 +43,6 @@ class EmbeddingTasks:
 
     query: str | None = None
     document: str | None = None
-
-
-def _build_session(api_key: str) -> requests.Session:
-    """Create a session with the auth header and retry on transient errors.
-
-    POST is not retried by default, so it is allowed explicitly. Retries
-    honour the Retry-After header and use exponential backoff.
-
-    Args:
-        api_key: The Jina API key, sent as a bearer token.
-
-    Returns:
-        A configured requests session.
-    """
-
-    retry = Retry(
-        total=_RETRY_TOTAL,
-        backoff_factor=1.0,
-        status_forcelist=_RETRY_STATUSES,
-        allowed_methods=frozenset({"POST"}),
-        respect_retry_after_header=True,
-        raise_on_status=False,  # return the last response so we report its status
-    )
-
-    session = requests.Session()
-    session.headers.update(
-        {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
-    )
-    session.mount("https://", HTTPAdapter(max_retries=retry))
-
-    return session
 
 
 class JinaEmbeddings(Embeddings):
@@ -107,20 +69,17 @@ class JinaEmbeddings(Embeddings):
             ValueError: If the key or model name is empty, or batch_size is
                 not positive.
         """
-
         if not api_key:
             raise ValueError("A Jina API key is required")
-
         if not model_name:
             raise ValueError("A Jina embedding model name is required")
-
         if batch_size < 1:
             raise ValueError("batch_size must be at least 1")
 
         self._model_name = model_name
         self._batch_size = batch_size
         self._tasks = tasks
-        self._session = session if session is not None else _build_session(api_key)
+        self._session = session if session is not None else build_session(api_key)
 
     def _embed_batch(self, texts: list[str], task: str | None) -> list[list[float]]:
         """Embed one batch with a single API request.
@@ -136,12 +95,10 @@ class JinaEmbeddings(Embeddings):
             EmbeddingError: On a network failure, an HTTP error status, a
                 malformed response, or a wrong number of vectors.
         """
-
         body: dict[str, str | list[str]] = {
             "input": texts,
             "model": self._model_name,
         }
-
         if task:
             body["task"] = task
 
@@ -173,7 +130,6 @@ class JinaEmbeddings(Embeddings):
             raise EmbeddingError(
                 f"Expected {len(texts)} embeddings from Jina, got {len(vectors)}"
             )
-
         return vectors
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
@@ -188,13 +144,10 @@ class JinaEmbeddings(Embeddings):
         Raises:
             EmbeddingError: If any request fails.
         """
-
         vectors: list[list[float]] = []
-
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
             vectors.extend(self._embed_batch(batch, self._tasks.document))
-
         return vectors
 
     def embed_query(self, text: str) -> list[float]:
@@ -209,7 +162,6 @@ class JinaEmbeddings(Embeddings):
         Raises:
             EmbeddingError: If the request fails.
         """
-
         return self._embed_batch([text], self._tasks.query)[0]
 
 
@@ -230,9 +182,7 @@ def get_embeddings_model(
     Raises:
         ValueError: If no API key is available.
     """
-
     resolved_key = api_key or config.JINA_API_KEY
-
     if not resolved_key:
         raise ValueError("No Jina API key: set JINA_API_KEY in .env")
 
