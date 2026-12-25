@@ -94,7 +94,7 @@ def run_evaluation():
         checked against that exact evidence. A fresh thread_id per question
         keeps them independent.
 
-        ask_plain() — no Model Armor in/out here: this measures answer
+        ask_plain() — no guardrail in/out here: this measures answer
         quality, and a flagged answer shouldn't silently drop a data point."""
         question = inputs["question"]
         answer = ask_plain(agent, question, thread_id=f"eval-{uuid.uuid4()}")

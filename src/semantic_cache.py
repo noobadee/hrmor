@@ -14,7 +14,7 @@ TTL are ignored on lookup (and drop off naturally as new ones arrive).
 
 Wired into hr_assistant/pipeline.py as a wrapper around the agent, not
 baked into it — so it's easy to toggle and inspect. In-memory means it's
-per-process: every Cloud Run instance keeps its own, and a restart clears
+per-process: every ECS task keeps its own, and a restart clears
 it.
 """
 

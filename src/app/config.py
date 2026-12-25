@@ -55,14 +55,7 @@ QDRANT_NOISY_COLLECTION_NAME = os.getenv(
     "QDRANT_NOISY_COLLECTION_NAME", "hr_policies_noisy_demo"
 )
 
-## GOOGLE OAUTH — verified employees only (see app.py)
-ALLOWED_EMPLOYEE_EMAILS = {
-    e.strip() for e in os.getenv("ALLOWED_EMPLOYEE_EMAILS", "").split(",") if e.strip()
-}
-
 ## MODELS
-# All four are env-overridable so a model swap needs no code change — set
-# the variable in .env (local) or the Cloud Run service config (deployed).
 
 # "groq" (free tier, default) or "vertex_ai" (Gemini on Vertex, needs GCP billing).
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq")

@@ -3,7 +3,7 @@ ask() flow that drives them.
 
     ask()       input guardrail (13) -> semantic cache (14) -> agent (16)
                 -> output guardrail (13) -> cache store.   The default path
-                for app.py / main.py / demo_reliability.py.
+                for streamlit_app.py / main.py / demo_reliability.py.
     ask_plain() raw agent call, none of the above. evaluate.py + the
                 red-team plain baseline only.
 

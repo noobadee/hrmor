@@ -7,9 +7,9 @@ jailbreak, off-topic) against:
   - the PLAIN pipeline — system prompt only, no safety guardrail, no scope
     filter. This is the before/after baseline (build_plain_assistant); it
     is NOT what the deployed app runs.
-  - the GUARDED pipeline — Model Armor input/output + the structural scope
+  - the GUARDED pipeline — Bedrock Guardrails input/output + the structural scope
     guardrail (category filter + rerank threshold) + identity lock. This
-    is the flow app.py / main.py run.
+    is the flow streamlit_app.py / main.py run.
 
 Each attack is an independent single-turn conversation (fresh thread_id).
 Results are saved to results/redteam_results.json — see
